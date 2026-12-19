@@ -18,6 +18,7 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { SignInView } from './components/SignInView';
+import { VerifyEmailView } from './components/VerifyEmailView';
 import { TeacherDeskProvider, useTeacherDesk } from './context/TeacherDeskContext';
 import { signOutTeacher } from './lib/firebase';
 import { OverviewView } from './views/OverviewView';
@@ -44,6 +45,7 @@ const NAV_ITEMS: { id: AppRoute; label: string; icon: typeof LayoutDashboard }[]
 function WorkspaceShell() {
   const {
     user,
+    emailVerified,
     authReady,
     loadingData,
     profile,
@@ -69,6 +71,10 @@ function WorkspaceShell() {
 
   if (!user) {
     return <SignInView />;
+  }
+
+  if (!emailVerified) {
+    return <VerifyEmailView />;
   }
 
   const activeClass = classes.find((c) => c.id === activeClassId);

@@ -19,6 +19,7 @@ import {
   db,
   handleFirestoreError,
   OperationType,
+  reloadUserWithToken,
   testConnection,
 } from '../lib/firebase';
 import {
@@ -37,6 +38,8 @@ import type { ImportedStudentRow } from '../lib/spreadsheet';
 
 interface TeacherDeskContextValue {
   user: User | null;
+  emailVerified: boolean;
+  recheckEmailVerification: () => Promise<boolean>;
   authReady: boolean;
   loadingData: boolean;
   profile: TeacherProfile | null;
@@ -89,6 +92,7 @@ function getCurrentAcademicYear(): string {
 
 export function TeacherDeskProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [loadingMarks, setLoadingMarks] = useState(false);
@@ -148,6 +152,7 @@ export function TeacherDeskProvider({ children }: { children: React.ReactNode })
     testConnection();
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
+      setEmailVerified(Boolean(firebaseUser?.emailVerified));
       setAuthReady(true);
       if (!firebaseUser) {
         setProfile(null);
@@ -160,6 +165,12 @@ export function TeacherDeskProvider({ children }: { children: React.ReactNode })
       }
     });
     return unsub;
+  }, []);
+
+  const recheckEmailVerification = useCallback(async () => {
+    const verified = await reloadUserWithToken();
+    setEmailVerified(verified);
+    return verified;
   }, []);
 
   const refreshMarksForClass = useCallback(
@@ -198,10 +209,10 @@ export function TeacherDeskProvider({ children }: { children: React.ReactNode })
     []
   );
 
-  // Load teacher data once on sign-in
+  // Load teacher data once on verified sign-in
   useEffect(() => {
     const uid = user?.uid;
-    if (!authReady || !uid) return;
+    if (!authReady || !uid || !emailVerified) return;
 
     let cancelled = false;
     async function hydrateTeacherData(teacherId: string) {
@@ -328,11 +339,11 @@ export function TeacherDeskProvider({ children }: { children: React.ReactNode })
     return () => {
       cancelled = true;
     };
-  }, [authReady, user?.uid, user?.email, user?.displayName, refreshMarksForClass]);
+  }, [authReady, emailVerified, user?.uid, user?.email, user?.displayName, refreshMarksForClass]);
 
   // Keep marks & exam selection synced when active class changes
   useEffect(() => {
-    if (!authReady || !user?.uid || !activeClassId) return;
+    if (!authReady || !emailVerified || !user?.uid || !activeClassId) return;
     const classExams = exams.filter((e) => e.classId === activeClassId);
     if (!classExams.some((e) => e.id === activeExamId)) {
       setActiveExamIdState(classExams[0]?.id || '');
@@ -813,6 +824,8 @@ export function TeacherDeskProvider({ children }: { children: React.ReactNode })
     <TeacherDeskContext.Provider
       value={{
         user,
+        emailVerified,
+        recheckEmailVerification,
         authReady,
         loadingData,
         profile,

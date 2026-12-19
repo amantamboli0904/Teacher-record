@@ -1,9 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from 'firebase/auth';
 import {
   doc,
@@ -22,6 +27,35 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function signUpWithEmail(displayName: string, email: string, password: string) {
+  const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (displayName.trim()) {
+    await updateProfile(credential.user, { displayName: displayName.trim().slice(0, 120) });
+  }
+  await sendEmailVerification(credential.user);
+  return credential;
+}
+
+export async function resetPasswordWithEmail(email: string) {
+  return sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function resendVerificationEmail() {
+  if (!auth.currentUser) throw new Error('No signed-in user found.');
+  return sendEmailVerification(auth.currentUser);
+}
+
+export async function reloadUserWithToken(): Promise<boolean> {
+  if (!auth.currentUser) return false;
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+  return Boolean(auth.currentUser.emailVerified);
 }
 
 export async function signOutTeacher() {
@@ -94,6 +128,24 @@ export function getFriendlyErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (raw.includes('Quota exceeded')) {
     return 'Daily database limit reached. Please try again tomorrow after midnight Pacific.';
+  }
+  if (raw.includes('operation-not-allowed')) {
+    return 'Email/Password sign-in is not enabled yet in Firebase Console. Enable it under Authentication > Sign-in method > Email/Password, or use Google Sign-In.';
+  }
+  if (raw.includes('email-already-in-use')) {
+    return 'An account already exists with this email. Try signing in instead.';
+  }
+  if (raw.includes('invalid-credential') || raw.includes('wrong-password') || raw.includes('user-not-found')) {
+    return 'Incorrect email or password. Please check your details and try again.';
+  }
+  if (raw.includes('weak-password')) {
+    return 'Please choose a stronger password (at least 6 characters).';
+  }
+  if (raw.includes('invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (raw.includes('too-many-requests')) {
+    return 'Too many attempts. Please wait a moment and try again.';
   }
   if (raw.includes('popup-closed-by-user')) {
     return 'Sign-in window was closed before finishing. Please try again.';
