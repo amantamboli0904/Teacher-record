@@ -144,6 +144,10 @@ export function getFriendlyErrorMessage(err: unknown): string {
   if (raw.includes('invalid-email')) {
     return 'Please enter a valid email address.';
   }
+  if (raw.includes('unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `This domain (${host}) is not authorized in Firebase yet. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains, then refresh and try again.`;
+  }
   if (raw.includes('too-many-requests')) {
     return 'Too many attempts. Please wait a moment and try again.';
   }
