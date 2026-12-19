@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Authenticated teacher identity, school metadata, and optional compact logo.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "academicYear": { "type": "string", "maxLength": 32 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "schoolAddress": { "type": "string", "maxLength": 300 },
+        "schoolPhone": { "type": "string", "maxLength": 40 },
+        "logoDataUrl": { "type": "string", "maxLength": 120000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "email", "displayName", "schoolName", "academicYear", "createdAt", "updatedAt"]
+    },
+    "GradingSettings": {
+      "title": "GradingSettings",
+      "description": "Configurable passing percentage, GPA scale maximum, and grade boundaries.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "passingPercentage": { "type": "number" },
+        "gpaScaleMax": { "type": "number" },
+        "gradeTiers": { "type": "array", "description": "Bounded list (<= 15) of grade band objects." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "passingPercentage", "gpaScaleMax", "gradeTiers", "updatedAt"]
+    },
+    "ClassSection": {
+      "title": "ClassSection",
+      "description": "A class and section managed by a teacher, containing its subjects.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "section": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 32 },
+        "room": { "type": "string", "maxLength": 40 },
+        "subjects": { "type": "array", "description": "Bounded list (<= 30) of subject objects." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "name", "subjects", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Student roster record including guardian details, optional compact photo, and qualitative remarks.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["", "Female", "Male", "Other"] },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "parentContact": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "photoDataUrl": { "type": "string", "maxLength": 90000 },
+        "remarksBehavior": { "type": "string", "maxLength": 500 },
+        "remarksStrengths": { "type": "string", "maxLength": 500 },
+        "remarksImprovement": { "type": "string", "maxLength": 500 },
+        "remarksGeneral": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "classId", "name", "rollNumber", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "An exam definition tied to a class section with date, weightage, and subject max marks.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "term": { "type": "string", "maxLength": 60 },
+        "date": { "type": "string", "maxLength": 20 },
+        "weightPercentage": { "type": "number" },
+        "subjects": { "type": "array", "description": "Bounded list (<= 30) of exam subject max-mark objects." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "classId", "title", "weightPercentage", "subjects", "createdAt", "updatedAt"]
+    },
+    "MarkSheetEntry": {
+      "title": "MarkSheetEntry",
+      "description": "Per-student marks map for a single exam, supporting absent flags.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scores": { "type": "object", "description": "Map of subjectId -> { value: number|null, absent: boolean }." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "classId", "examId", "studentId", "scores", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Private teacher profile and school details."
+    },
+    "/teachers/{teacherId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GradingSettings" },
+      "description": "Teacher grading scale and passing threshold configuration."
+    },
+    "/teachers/{teacherId}/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassSection" },
+      "description": "Classes and sections with their assigned subjects."
+    },
+    "/teachers/{teacherId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Student roster records belonging to the teacher."
+    },
+    "/teachers/{teacherId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Exam schedules, weightages, and subject max marks."
+    },
+    "/teachers/{teacherId}/marks/{markId}": {
+      "schema": { "$ref": "#/entities/MarkSheetEntry" },
+      "description": "Student marks per exam keyed deterministically by examId_studentId."
+    }
+  }
+}

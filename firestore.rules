@@ -1,0 +1,303 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(teacherId) {
+      return isVerified() && request.auth.uid == teacherId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidTeacherProfile(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.schoolName is string && data.schoolName.size() <= 160 &&
+        data.academicYear is string && data.academicYear.size() <= 32 &&
+        isOptString(data, 'principalName', 120) &&
+        isOptString(data, 'schoolAddress', 300) &&
+        isOptString(data, 'schoolPhone', 40) &&
+        isOptString(data, 'logoDataUrl', 120000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGradingSettings(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.passingPercentage is number &&
+        data.passingPercentage >= 0 && data.passingPercentage <= 100 &&
+        data.gpaScaleMax is number &&
+        data.gpaScaleMax > 0 && data.gpaScaleMax <= 10 &&
+        data.gradeTiers is list &&
+        data.gradeTiers.size() >= 1 && data.gradeTiers.size() <= 15 &&
+        data.gradeTiers[0] is map &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClass(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isOptString(data, 'section', 40) &&
+        isOptString(data, 'academicYear', 32) &&
+        isOptString(data, 'room', 40) &&
+        data.subjects is list && data.subjects.size() <= 30 &&
+        (data.subjects.size() == 0 || data.subjects[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.classId is string && isValidId(data.classId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 32 &&
+        isOptString(data, 'dob', 20) &&
+        (!( 'gender' in data ) || data.gender in ['', 'Female', 'Male', 'Other']) &&
+        isOptString(data, 'parentName', 120) &&
+        isOptString(data, 'parentContact', 40) &&
+        isOptString(data, 'address', 300) &&
+        isOptString(data, 'photoDataUrl', 90000) &&
+        isOptString(data, 'remarksBehavior', 500) &&
+        isOptString(data, 'remarksStrengths', 500) &&
+        isOptString(data, 'remarksImprovement', 500) &&
+        isOptString(data, 'remarksGeneral', 600) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExam(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.classId is string && isValidId(data.classId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isOptString(data, 'term', 60) &&
+        isOptString(data, 'date', 20) &&
+        data.weightPercentage is number &&
+        data.weightPercentage >= 0 && data.weightPercentage <= 100 &&
+        data.subjects is list && data.subjects.size() <= 30 &&
+        (data.subjects.size() == 0 || data.subjects[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMarkEntry(data, teacherId) {
+      return data.teacherId is string &&
+        data.teacherId == teacherId &&
+        data.classId is string && isValidId(data.classId) &&
+        data.examId is string && isValidId(data.examId) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.scores is map && data.scores.size() <= 30 &&
+        data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Teacher Profile (PII strictly owner-only)
+    // ------------------------------------------------------------------
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && isOwner(teacherId);
+      allow list: if false;
+
+      allow create: if isValidId(teacherId) &&
+        isOwner(teacherId) &&
+        isValidTeacherProfile(incoming(), teacherId) &&
+        incoming().keys().hasAll(['teacherId', 'email', 'displayName', 'schoolName', 'academicYear', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['teacherId', 'email', 'displayName', 'schoolName', 'academicYear', 'principalName', 'schoolAddress', 'schoolPhone', 'logoDataUrl', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(teacherId) &&
+        isOwner(teacherId) &&
+        isValidTeacherProfile(incoming(), teacherId) &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'academicYear', 'principalName', 'schoolAddress', 'schoolPhone', 'logoDataUrl', 'email', 'updatedAt']);
+
+      allow delete: if false;
+
+      // ----------------------------------------------------------------
+      // Grading Settings
+      // ----------------------------------------------------------------
+      match /settings/{settingId} {
+        allow get: if isValidId(teacherId) && isValidId(settingId) && isOwner(teacherId);
+        allow list: if false;
+
+        allow create: if isValidId(teacherId) &&
+          isValidId(settingId) &&
+          settingId == 'grading' &&
+          isOwner(teacherId) &&
+          isValidGradingSettings(incoming(), teacherId) &&
+          incoming().keys().hasAll(['teacherId', 'passingPercentage', 'gpaScaleMax', 'gradeTiers', 'updatedAt']) &&
+          incoming().keys().hasOnly(['teacherId', 'passingPercentage', 'gpaScaleMax', 'gradeTiers', 'updatedAt']) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(teacherId) &&
+          isValidId(settingId) &&
+          settingId == 'grading' &&
+          isOwner(teacherId) &&
+          isValidGradingSettings(incoming(), teacherId) &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['passingPercentage', 'gpaScaleMax', 'gradeTiers', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // ----------------------------------------------------------------
+      // Classes / Sections
+      // ----------------------------------------------------------------
+      match /classes/{classId} {
+        allow get: if isValidId(teacherId) && isValidId(classId) && isOwner(teacherId);
+        allow list: if isOwner(teacherId) && existing().teacherId == request.auth.uid;
+
+        allow create: if isValidId(teacherId) &&
+          isValidId(classId) &&
+          isOwner(teacherId) &&
+          isValidClass(incoming(), teacherId) &&
+          incoming().keys().hasAll(['teacherId', 'name', 'subjects', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['teacherId', 'name', 'section', 'academicYear', 'room', 'subjects', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(teacherId) &&
+          isValidId(classId) &&
+          isOwner(teacherId) &&
+          isValidClass(incoming(), teacherId) &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'section', 'academicYear', 'room', 'subjects', 'updatedAt']);
+
+        allow delete: if isValidId(teacherId) && isValidId(classId) && isOwner(teacherId);
+      }
+
+      // ----------------------------------------------------------------
+      // Students (PII strictly owner-only)
+      // ----------------------------------------------------------------
+      match /students/{studentId} {
+        allow get: if isValidId(teacherId) && isValidId(studentId) && isOwner(teacherId);
+        allow list: if isOwner(teacherId) && existing().teacherId == request.auth.uid;
+
+        allow create: if isValidId(teacherId) &&
+          isValidId(studentId) &&
+          isOwner(teacherId) &&
+          isValidStudent(incoming(), teacherId) &&
+          incoming().keys().hasAll(['teacherId', 'classId', 'name', 'rollNumber', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['teacherId', 'classId', 'name', 'rollNumber', 'dob', 'gender', 'parentName', 'parentContact', 'address', 'photoDataUrl', 'remarksBehavior', 'remarksStrengths', 'remarksImprovement', 'remarksGeneral', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/teachers/$(teacherId)/classes/$(incoming().classId));
+
+        allow update: if isValidId(teacherId) &&
+          isValidId(studentId) &&
+          isOwner(teacherId) &&
+          isValidStudent(incoming(), teacherId) &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'name', 'rollNumber', 'dob', 'gender', 'parentName', 'parentContact', 'address', 'photoDataUrl', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['remarksBehavior', 'remarksStrengths', 'remarksImprovement', 'remarksGeneral', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['classId', 'name', 'rollNumber', 'dob', 'gender', 'parentName', 'parentContact', 'address', 'photoDataUrl', 'remarksBehavior', 'remarksStrengths', 'remarksImprovement', 'remarksGeneral', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(teacherId) && isValidId(studentId) && isOwner(teacherId);
+      }
+
+      // ----------------------------------------------------------------
+      // Exams
+      // ----------------------------------------------------------------
+      match /exams/{examId} {
+        allow get: if isValidId(teacherId) && isValidId(examId) && isOwner(teacherId);
+        allow list: if isOwner(teacherId) && existing().teacherId == request.auth.uid;
+
+        allow create: if isValidId(teacherId) &&
+          isValidId(examId) &&
+          isOwner(teacherId) &&
+          isValidExam(incoming(), teacherId) &&
+          incoming().keys().hasAll(['teacherId', 'classId', 'title', 'weightPercentage', 'subjects', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['teacherId', 'classId', 'title', 'term', 'date', 'weightPercentage', 'subjects', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/teachers/$(teacherId)/classes/$(incoming().classId));
+
+        allow update: if isValidId(teacherId) &&
+          isValidId(examId) &&
+          isOwner(teacherId) &&
+          isValidExam(incoming(), teacherId) &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().classId == existing().classId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'term', 'date', 'weightPercentage', 'subjects', 'updatedAt']);
+
+        allow delete: if isValidId(teacherId) && isValidId(examId) && isOwner(teacherId);
+      }
+
+      // ----------------------------------------------------------------
+      // Marks Entries
+      // ----------------------------------------------------------------
+      match /marks/{markId} {
+        allow get: if isValidId(teacherId) && isValidId(markId) && isOwner(teacherId);
+        allow list: if isOwner(teacherId) && existing().teacherId == request.auth.uid;
+
+        allow create: if isValidId(teacherId) &&
+          isValidId(markId) &&
+          isOwner(teacherId) &&
+          isValidMarkEntry(incoming(), teacherId) &&
+          incoming().keys().hasAll(['teacherId', 'classId', 'examId', 'studentId', 'scores', 'updatedAt']) &&
+          incoming().keys().hasOnly(['teacherId', 'classId', 'examId', 'studentId', 'scores', 'updatedAt']) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/teachers/$(teacherId)/classes/$(incoming().classId)) &&
+          exists(/databases/$(database)/documents/teachers/$(teacherId)/exams/$(incoming().examId)) &&
+          exists(/databases/$(database)/documents/teachers/$(teacherId)/students/$(incoming().studentId));
+
+        allow update: if isValidId(teacherId) &&
+          isValidId(markId) &&
+          isOwner(teacherId) &&
+          isValidMarkEntry(incoming(), teacherId) &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().classId == existing().classId &&
+          incoming().examId == existing().examId &&
+          incoming().studentId == existing().studentId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['scores', 'updatedAt']);
+
+        allow delete: if isValidId(teacherId) && isValidId(markId) && isOwner(teacherId);
+      }
+    }
+  }
+}
